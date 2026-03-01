@@ -1,0 +1,38 @@
+plugins {
+    id 'com.android.library'
+}
+
+android {
+    namespace 'com.remoteyourcam.usb.ptp'
+    compileSdk 36
+
+    defaultConfig {
+        minSdk 16
+        targetSdk 36
+
+        testInstrumentationRunner "android.support.test.runner.AndroidJUnitRunner"
+        consumerProguardFiles "consumer-rules.pro"
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
+        }
+    }
+
+
+    buildFeatures {
+        buildConfig = true
+    }
+
+    sourceSets {
+        main.java.srcDirs += 'D:\\Users\\Wolfgang\\StudioProjects\\remoteyourcam-ptp\\src\\main\\java'
+        main.res.srcDirs  += 'D:\\Users\\Wolfgang\\StudioProjects\\remoteyourcam-ptp\\src\\main\\res'
+    }
+
+}
+
+dependencies {
+
+}

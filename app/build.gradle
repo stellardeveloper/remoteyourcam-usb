@@ -1,0 +1,45 @@
+apply plugin: 'com.android.application'
+
+android {
+    compileSdkVersion 33
+
+    namespace = "com.remoteyourcam.usb"
+
+    defaultConfig {
+        applicationId "net.strickling.remoteyourcam.usb"
+        minSdkVersion 21
+        targetSdkVersion 33
+        versionName "0.4.0"  // getPackageManager().getPackageInfo(getPackageName(), 0).versionName;
+        versionCode 11
+
+        resValue("string", "build_date", new Date().format('"yyyy-MM-dd"'))  // usage: getResources().getString(R.string.build_date)
+
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled true
+            proguardFiles 'proguard.cfg'
+        }
+    }
+
+    sourceSets {
+        main.java {
+            exclude '**/ptp/**'
+            exclude '**/MainActivityBk'
+            exclude '**/BaseFragmentBk'
+            exclude '**/GalleryFragmentBk'
+            exclude '**/GalleryAdapterBk'
+            exclude '**/PictureFragmentBk'
+            exclude '**/SessionFragmentBk'
+            exclude '**/TabletSessionFragmentBk'
+        }
+    }
+}
+
+dependencies {
+    implementation project(':ptp')
+    implementation 'androidx.appcompat:appcompat:1.1.0'
+    implementation 'com.google.android.material:material:1.1.0-alpha10'
+    implementation 'androidx.constraintlayout:constraintlayout:2.0.0-beta2'
+}
