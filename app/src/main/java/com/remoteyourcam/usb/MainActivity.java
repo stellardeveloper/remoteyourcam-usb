@@ -1,5 +1,5 @@
 /**
- * Copyright 2013 Nils Assbeck, Guersel Ayaz and Michael Zoech 2024 Wolfgang Strickling
+ * Copyright 2013 Nils Assbeck, Guersel Ayaz and Michael Zoech, 2024 Wolfgang Strickling
  * <p>
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -13,7 +13,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  *
- * from fork: git --version
+ * from fork: https://github.com/Kitjdeh/remoteyourcam-usb/tree/master/app
  * original:  https://github.com/michaelzoech/remoteyourcam-usb
  * first tested with Canon R6 II
  * stellardeveloper
