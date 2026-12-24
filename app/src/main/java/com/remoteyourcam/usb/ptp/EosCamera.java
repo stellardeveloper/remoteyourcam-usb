@@ -38,7 +38,7 @@ import static com.remoteyourcam.usb.ptp.PtpConstants.Property.EosShutterSpeed;
 
 public class EosCamera extends PtpCamera {  //extends PtpCamera ... implements interface Camera
 
-    private final String TAG = PtpUsbService.class.getSimpleName();
+    private final String TAG = EosCamera.class.getSimpleName();
 
 //    public final UsbDevice device;
 
@@ -123,9 +123,9 @@ public class EosCamera extends PtpCamera {  //extends PtpCamera ... implements i
     public boolean checkProperty (int property, int value) {
         long t0 = System.currentTimeMillis();
         boolean found = false;
-        if (properties.containsKey(property)) {
-            Log.d (TAG, String.format ("* checkProperty Table: %s, eos: 0x%04x", PtpPropertyHelper.virtualPropertyToString(property), virtualToPtpProperty.get(property)));
-        } else Log.d (TAG, "* checkProperty Table: Property not in List: " +property);
+        if (ptpProperties.containsKey(property)) {
+            if (AppConfig.LOG) Log.d (TAG, String.format ("* checkProperty Table: %s, eos: 0x%04x", PtpPropertyHelper.virtualPropertyToString(property), virtualToPtpProperty.get(property)));
+        } else if (AppConfig.LOG) Log.d (TAG, "* checkProperty Table: Property not in List: " +property);
 
 
             int[] propertyDesc = getPropertyDesc(virtualToPtpProperty.get(property));
@@ -136,7 +136,7 @@ public class EosCamera extends PtpCamera {  //extends PtpCamera ... implements i
                     found = propertyDesc[n] == value;
                     n++;
                 }
-            } else Log.d (TAG, "* checkProperty propertyDesc.length == 0! vProperty: " +property +String.format(", Property: 0x%1x", virtualToPtpProperty.get(property)));
+            } else if (AppConfig.LOG) Log.d (TAG, "* checkProperty propertyDesc.length == 0! vProperty: " +property +String.format(", Property: 0x%1x", virtualToPtpProperty.get(property)));
 //        }
         if (AppConfig.LOG) Log.i(TAG, "* checkProperty current execution time in ms: " +(System.currentTimeMillis() -t0) +", found: " +found);  //
         return found;
@@ -144,7 +144,7 @@ public class EosCamera extends PtpCamera {  //extends PtpCamera ... implements i
 
     @Override
     public void setProperty(int property, int value) {
-        if (properties.containsKey(property)) {
+        if (ptpProperties.containsKey(property)) {
             queue.add(new EosSetPropertyCommand(this, virtualToPtpProperty.get(property), value));
         }
     }

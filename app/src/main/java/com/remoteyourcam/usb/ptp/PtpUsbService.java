@@ -41,6 +41,8 @@ import com.remoteyourcam.usb.AppConfig;
 import com.remoteyourcam.usb.ptp.Camera.CameraListener;
 import com.remoteyourcam.usb.ptp.PtpCamera.State;
 
+import static com.remoteyourcam.usb.ptp.PtpConstants.useSony;
+
 public class PtpUsbService implements PtpService { // instance: singleton = new PtpUsbService(context); called in main application onCreate
 
     private final String TAG = PtpUsbService.class.getSimpleName();
@@ -54,10 +56,10 @@ public class PtpUsbService implements PtpService { // instance: singleton = new 
         @Override
         public void onReceive(Context context, Intent intent) {
             String action = intent.getAction();
-            if (AppConfig.LOG) Log.i (TAG, "**  PtpUsbService.onReceive, action: " +action);
+            if (AppConfig.LOG) Log.i (TAG, "**  PtpUsbService.onReceive1, action: " +action);
 
             if (UsbManager.ACTION_USB_DEVICE_ATTACHED.equals(action) /*|| (device != null)*/) {
-                if (AppConfig.LOG) Log.i (TAG, "**  PtpUsbService.onReceive, USB_DEVICE_ATTACHED, init: "); // +device.getDeviceName());
+                if (AppConfig.LOG) Log.i (TAG, "**  PtpUsbService.onReceive2, USB_DEVICE_ATTACHED, init: "); // +device.getDeviceName());
                 UsbDevice device = (UsbDevice) intent.getParcelableExtra(UsbManager.EXTRA_DEVICE);
                 deviceRequested = device;
 
@@ -66,25 +68,25 @@ public class PtpUsbService implements PtpService { // instance: singleton = new 
                 } else connect(context, device);  // SecurityException if no permission
 //                } catch (Exception e) {e.printStackTrace();}
             } else if (UsbManager.ACTION_USB_DEVICE_DETACHED.equals(action)) {
-                if (AppConfig.LOG) Log.i (TAG, "* PtpUsbService.onReceive, USB_DEVICE_DETACHED");
+                if (AppConfig.LOG) Log.i (TAG, "* PtpUsbService.onReceive3, USB_DEVICE_DETACHED");
                 usbDevice = null;
                 try {
-                    listener.onNoCameraFound();
+                    listener.onCameraDetached();
                 } catch (Exception e) {}
             } else if (ACTION_USB_PERMISSION.equals(action)) {
                     permissionRequestPending = false;
                 synchronized (this) {
                     UsbDevice device = (UsbDevice) intent.getParcelableExtra(UsbManager.EXTRA_DEVICE);
                     if (device != null && usbManager.hasPermission(device)) {
-                        if (AppConfig.LOG) Log.i (TAG, "**  PtpUsbService.onReceive permission, has permission: " + device.getDeviceName() + "  ");
+                        if (AppConfig.LOG) Log.i (TAG, "**  PtpUsbService.onReceive4 permission, has permission: " + device.getDeviceName() + "  ");
                         connect(context, device);
                     }
                     if (intent.getBooleanExtra(UsbManager.EXTRA_PERMISSION_GRANTED, false)) {
                         if (device != null) {
-                            if (AppConfig.LOG) Log.i (TAG, "**  PtpUsbService.onReceive permission granted to: " + device.getDeviceName() + "  => connect");
+                            if (AppConfig.LOG) Log.i (TAG, "**  PtpUsbService.onReceive5 permission granted to: " + device.getDeviceName() + "  => connect");
                             connect(context, device);
                         } else {
-                            Log.d(TAG, "**  PtpUsbService.onReceive permission granted, but device == null!"  +" try connect saved device");
+                            Log.d(TAG, "**  PtpUsbService.onReceive6 permission granted, but device == null!"  +" try connect saved device");
                             if (deviceRequested != null && usbManager.hasPermission(deviceRequested)) {
                                 device = deviceRequested;
                                 Log.d(TAG, "**    but deviceRequested has permission: " + device.getDeviceName() + ".  Try connection");
@@ -93,7 +95,8 @@ public class PtpUsbService implements PtpService { // instance: singleton = new 
 //                            Log.d(TAG, "**  PtpUsbService.onReceive permission, has permission: " + device.getDeviceName() + "  ");
                         }
                     } else {
-                        if (AppConfig.LOG) Log.i (TAG, "**  PtpUsbService.onReceive:  no permission, Device = null: " +(device == null));
+                        Log.d (TAG, "PtpUsbService.onReceive7a Intent : " +intent.toString());
+                        if (AppConfig.LOG) Log.i (TAG, "**  PtpUsbService.onReceive7 b:  no permission, Device = null? : " +(device == null));
                         if (deviceRequested != null && usbManager.hasPermission(deviceRequested)) {
                             device = deviceRequested;
                             if (AppConfig.LOG) Log.i (TAG, "**    but deviceRequested has permission: " + device.getDeviceName() + "  ");
@@ -132,10 +135,12 @@ public class PtpUsbService implements PtpService { // instance: singleton = new 
 
     public void initializeCamera () {
         if (camera != null) {
-            if (AppConfig.LOG) {
-                Log.i(TAG, "* PtpUsbService.initialize: camera available, state: " +camera.getState());
-            }
+            if (AppConfig.LOG) Log.i(TAG, "* PtpUsbService.initializeCamera 1: camera available, state: " +camera.getState() ); // +", Device: " +usbDevice.getDeviceName());
+
             if (camera.getState() == State.Active) {
+                if (camera instanceof SonyCamera) {
+                    ((SonyCamera) camera).refreshSonyProperties();
+                }
                 if (listener != null) {
                     listener.onCameraStarted(camera);
                 }
@@ -143,7 +148,7 @@ public class PtpUsbService implements PtpService { // instance: singleton = new 
             }
             camera.shutdownHard();
             if (AppConfig.LOG) {
-                Log.i(TAG, "* PtpUsbService.initialize, after shutdownHard(), camera state: " + camera.getState());
+                Log.i(TAG, "* PtpUsbService.initializeCamera 2, after shutdownHard(), camera state: " + camera.getState());
             }
         }
     }
@@ -156,7 +161,7 @@ public class PtpUsbService implements PtpService { // instance: singleton = new 
     public void initialize (Context context, UsbDevice device) {
         if (camera != null) initializeCamera ();
         if (device != null) {
-            Log.d (TAG, "**  PtpUsbService.initialize from device, Connect to: " + device.getDeviceName() +", Permission: " +usbManager.hasPermission(device));
+            Log.d (TAG, "**  PtpUsbService.initialize 1 from device, Connect to: " + device.getDeviceName() +", Permission: " +usbManager.hasPermission(device));
             connect(context, device);
         } else {
             initialize (context, new Intent());
@@ -165,9 +170,7 @@ public class PtpUsbService implements PtpService { // instance: singleton = new 
 
         @Override
     public void initialize(Context context, Intent intent) {
-            if (AppConfig.LOG) {
-                Log.i(TAG, "**  PtpUsbService.initialize");
-            }
+//            if (AppConfig.LOG) Log.i(TAG, "**  PtpUsbService.initialize 2");
        // originally initializeCamera was here
 
         initializeCamera ();
@@ -179,23 +182,23 @@ public class PtpUsbService implements PtpService { // instance: singleton = new 
         UsbDevice device = null;
         try {device = (UsbDevice) intent.getParcelableExtra(UsbManager.EXTRA_DEVICE); } catch (Exception e) {e.printStackTrace();}
         if (device != null) {
-            if (AppConfig.LOG) {
-                Log.i(TAG, "**  PtpUsbService.initialize: got device through intent, device: " +device.getDeviceName() +", hasPermission: " +usbManager.hasPermission(device)); }
+            if (AppConfig.LOG) {  Log.i(TAG, "**  PtpUsbService.initialize 3a: got device through intent, device: " +device.getDeviceName() +", hasPermission: " +usbManager.hasPermission(device)); }
             if (! usbManager.hasPermission(device)) {
+                if (AppConfig.LOG)  Log.i(TAG, "**  PtpUsbService.initialize 3b: request missing permission");
                 requestPermission(context, device);
             } else connect(context, device);
         } else { // device == null
             if (AppConfig.LOG) {
-                Log.i(TAG, "**  PtpUsbService.initialize: looking for compatible camera, device = null");
+                Log.i(TAG, "**  PtpUsbService.initialize 4: looking for compatible camera, device = null");
             }
             device = lookupCompatibleDevice(usbManager);
             if (device != null) {
-                Log.i(TAG, "**  PtpUsbService.initialize: device found: " +device.getDeviceName() +", hasPermission: " +usbManager.hasPermission(device));
+                Log.i(TAG, "**  PtpUsbService.initialize 5: device found: " +device.getDeviceName() +", hasPermission: " +usbManager.hasPermission(device));
                 if (! usbManager.hasPermission(device)) {
                     requestPermission(context, device);
                 } else connect(context, device); // Todo, inserted, otherwise no recognition onStart with device already attached, crashes, if no permission granted
             } else {
-                Log.i(TAG, "**  PtpUsbService.initialize: onNoCameraFound, device == null!");
+                Log.i(TAG, "**  PtpUsbService.initialize 6: onNoCameraFound, device = null!");
                 listener.onNoCameraFound();
             }
         }
@@ -267,7 +270,9 @@ public class PtpUsbService implements PtpService { // instance: singleton = new 
         Map<String, UsbDevice> deviceList = manager.getDeviceList();
         for (Map.Entry<String, UsbDevice> e : deviceList.entrySet()) {
             UsbDevice d = e.getValue();
-            if (d.getVendorId() == PtpConstants.CanonVendorId || d.getVendorId() == PtpConstants.NikonVendorId) {
+            if (d.getVendorId() == PtpConstants.CanonVendorId
+                    || d.getVendorId() == PtpConstants.NikonVendorId
+                    || (d.getVendorId() == PtpConstants.SonyVendorId && useSony)) {
                 return d;
             }
         }
@@ -276,25 +281,26 @@ public class PtpUsbService implements PtpService { // instance: singleton = new 
 
     private boolean connect(Context context, UsbDevice device) {
         if (device == null) {
-            if (AppConfig.LOG) { Log.i (TAG, "**  PTPUsbService.connect, device == null!");}
+            if (AppConfig.LOG) { Log.i (TAG, "**  PTPUsbService.connect 1, device == null!");}
             return false;
         }
 
         // TODO inserted, no reconnection needed, if camera state is active ? => onError: Error in USB communication: Code CP -1 12
-        if (device.equals(usbDevice))  Log.i(TAG, "**  PTPUsbService.connect, device already connected!");
+        if (device.equals(usbDevice))  Log.i(TAG, "**  PTPUsbService.connect 2, device already connected!");
         if (camera != null) {
             if (camera.state == State.Active && device.equals(usbDevice)) {
                 if (AppConfig.LOG) {
-                    Log.i(TAG, "**  PTPUsbService.connect, Camera is already in State actice and connected!");
+                    Log.i(TAG, "**  PTPUsbService.connect 3, Camera is already in State actice and connected!");
                 }
                 return true;
             }
         }
 
         if (AppConfig.LOG) {
-            Log.i (TAG, "**  PTPUsbService.connect, device: " +device.getDeviceName() +", has Permission: " +usbManager.hasPermission(device));
+            Log.i (TAG, "**  PTPUsbService.connect 4a, device: " +device.getDeviceName() +", has Permission: " +usbManager.hasPermission(device));
         }
         if (camera != null) {
+            Log.i (TAG, "   PTPUsbService.connect 4b, camera != null!, Shutdown Camera");
             camera.shutdown();
             camera = null;
         }
@@ -323,29 +329,41 @@ public class PtpUsbService implements PtpService { // instance: singleton = new 
                 continue;
             }
 
-            if (AppConfig.LOG) {
-                Log.i(TAG, "Found compatible USB interface, class " + intf.getInterfaceClass() +", subclass " + intf.getInterfaceSubclass() +", protocol " + intf.getInterfaceProtocol());
-                Log.i(TAG, "Bulk out max size " + out.getMaxPacketSize() +", Bulk in max size " + in.getMaxPacketSize());
-            }
+            if (AppConfig.LOG) Log.i(TAG, "PTPUsbService.connect 4c Found compatible USB interface, class " + intf.getInterfaceClass() +", subclass " + intf.getInterfaceSubclass() +", protocol " + intf.getInterfaceProtocol());
+            if (AppConfig.LOG_COMMANDS) Log.i(TAG, "PTPUsbService.connect 4d Bulk out max size " + out.getMaxPacketSize() +", Bulk in max size " + in.getMaxPacketSize());
 
             try {
                 if (device.getVendorId() == PtpConstants.CanonVendorId) {
                     //getObjectList(mtpDevice)
                     PtpUsbConnection connection = null;
+
                     try {
                          connection = new PtpUsbConnection(usbManager.openDevice(device), in, out,
                                 device.getVendorId(), device.getProductId());  // // SecurityException if no permission
                         camera = new EosCamera(connection, listener, new WorkerNotifier(context), device);
                     } catch (Exception e) {
                         if (e.toString().contains("SecurityException") || e.toString().contains ("permission") ) {
-                            Log.e(TAG, "** connect: no permission SecurityException");
-                        } else Log.e(TAG, "** connect: other Exception");
+                            Log.e(TAG, "** PTPUsbService.connect 4f: no permission SecurityException");
+                        } else Log.e(TAG, "** PTPUsbService.connect 4g: other Exception");
                     }
 
                 } else if (device.getVendorId() == PtpConstants.NikonVendorId) {
                     PtpUsbConnection connection = new PtpUsbConnection(usbManager.openDevice(device), in, out,
                             device.getVendorId(), device.getProductId());
                     camera = new NikonCamera(connection, listener, new WorkerNotifier(context), device);
+                } else if (device.getVendorId() == PtpConstants.SonyVendorId) {
+                    // TODO Implementation Sony here
+                    try {
+                        Log.d (TAG, "PtpUsbService.connect 5: Try connection to SONY camera");
+                        PtpUsbConnection connection = new PtpUsbConnection(usbManager.openDevice(device), in, out,
+                                device.getVendorId(), device.getProductId());  // // SecurityException if no permission
+                        camera = new SonyCamera(connection, listener, new WorkerNotifier(context), device);
+                        Log.d (TAG, "PtpUsbService.connect 6: SONY camera connected");
+                    } catch (Exception e) {
+                        if (e.toString().contains("SecurityException") || e.toString().contains ("permission") ) {
+                            Log.e(TAG, "** connect to SONY: no permission SecurityException");
+                        } else Log.e(TAG, "** connect to SONY: other Exception");
+                    }
                 }
                 usbDevice = device;
             } catch (Exception e) {

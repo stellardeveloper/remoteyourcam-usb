@@ -15,8 +15,11 @@
  */
 package com.remoteyourcam.usb.ptp.commands;
 
+import android.util.Log;
+
 import java.nio.ByteBuffer;
 
+import com.remoteyourcam.usb.AppConfig;
 import com.remoteyourcam.usb.ptp.PtpCamera;
 import com.remoteyourcam.usb.ptp.PtpCamera.IO;
 import com.remoteyourcam.usb.ptp.PtpConstants;
@@ -27,6 +30,7 @@ import com.remoteyourcam.usb.ptp.PtpConstants.Type;
 
 public class SetDevicePropValueCommand extends Command {
 
+    public static final String TAG = SetDevicePropValueCommand.class.getSimpleName();
     private final int property;
     private final int value;
     private final int datatype;
@@ -46,6 +50,7 @@ public class SetDevicePropValueCommand extends Command {
             camera.onDeviceBusy(this, true);
             return;
         } else if (responseCode == Response.Ok) {
+            if (AppConfig.LOG_COMMANDS) Log.i(TAG, "SetDevicePropValueCommand: OK");
             camera.onPropertyChanged(property, value);
         }
     }

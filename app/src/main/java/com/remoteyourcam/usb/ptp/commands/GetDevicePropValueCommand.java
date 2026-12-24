@@ -33,6 +33,16 @@ public class GetDevicePropValueCommand extends Command {
         super(camera);
         this.property = property;
         this.datatype = datatype;
+
+        /* int datatype:
+        If you have already queried or cached the property's descriptor (DevicePropDesc),
+        always extract the datatype directly from the descriptor rather than hardcoding it:
+
+        DevicePropDesc desc = camera.getDevicePropDesc(property);
+        int datatype = (desc != null) ? desc.datatype : PtpConstants.Datatype.uint16;
+        queue.add(new GetDevicePropValueCommand(camera, property, datatype));
+         */
+
     }
 
     @Override

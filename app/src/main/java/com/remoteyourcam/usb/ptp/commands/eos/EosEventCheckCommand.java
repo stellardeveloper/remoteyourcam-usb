@@ -39,6 +39,7 @@ public class EosEventCheckCommand extends EosCommand {
 
     @Override
     public void exec(IO io) {
+        if (AppConfig.LOG_COMMANDS) Log.d (TAG, "EosEventCheckCommand.io");
         io.handleCommand(this);
         if (responseCode == Response.DeviceBusy) {
             camera.onDeviceBusy(this, false);
@@ -47,11 +48,13 @@ public class EosEventCheckCommand extends EosCommand {
 
     @Override
     public void encodeCommand(ByteBuffer b) {
+        if (AppConfig.LOG_COMMANDS) Log.d (TAG, "encodeCommand 1");
         encodeCommand(b, Operation.EosEventCheck);
     }
 
     @Override
     protected void decodeData(ByteBuffer b, int length) {
+        if (AppConfig.LOG_COMMANDS) Log.d (TAG, "decodeData, len: " +length);
         while (b.position() < length) {
             int eventLength = b.getInt();
             int event = b.getInt();

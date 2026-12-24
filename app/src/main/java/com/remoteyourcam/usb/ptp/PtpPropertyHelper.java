@@ -58,7 +58,7 @@ public class PtpPropertyHelper {
     private static final Map<Integer, String> nikonFocusMeteringModeMap = new HashMap<Integer, String>();
     private static final Map<Integer, Integer> nikonFocusMeteringModeIconsMap = new HashMap<Integer, Integer>();
 
-    private static final Map<Integer, String> propertyDescriptions = new HashMap<Integer, String>();
+    public static final Map<Integer, String> propertyDescriptions = new HashMap<Integer, String>(); // maps virtual properties to their descriptions
 
     static {
         // virtual properties defined in Camera.java
@@ -88,9 +88,9 @@ public class PtpPropertyHelper {
         } else return hexString;
     }
 
-    public static String propertyToString (PtpCamera camera, int property) {
-        final Integer virtual = camera.ptpToVirtualProperty.get(property);
-        String hexString = String.format ("0x%04X", property);
+    public static String propertyToString (PtpCamera camera, int ptpProperty) {
+        final Integer virtual = camera.ptpToVirtualProperty.get(ptpProperty);
+        String hexString = String.format ("0x%04X", ptpProperty);
         if (virtual != null) {
             return hexString +" = " +virtualPropertyToString(virtual);
         } else return hexString;
@@ -107,8 +107,12 @@ public class PtpPropertyHelper {
         return result;
     }
 
+    // Calculates String value or returns String value from special map
     public static String mapToString(int productId, int property, int value) {
         switch (property) {
+        case SonyCamera.SonyIsoSpeed:
+                return String.format("ISO %d", value);
+
         case Property.EosShutterSpeed: {
             String s = eosShutterSpeedMap.get(value);
             return s != null ? s : "?";
@@ -137,6 +141,15 @@ public class PtpPropertyHelper {
             } else {
                 return "f " + major + '.' + minor;
             }
+        }
+        case SonyCamera.SonyShutterSpeed: {
+            String s = "-";
+            int numerator = (value >> 16) & 0xFFFF;
+            int denominator = value & 0xFFFF;
+            if (numerator == 10) {
+                s = String.format("%.1f s", (double) numerator / (double) denominator);
+            } else s = String.format("1/%d s", denominator);
+            return s;
         }
         case Property.ExposureTime: {
             if (value == 0xFFFFFFFF) {
@@ -214,7 +227,7 @@ public class PtpPropertyHelper {
             int upper = dec / 10;
             int lower = dec % 10;
             char sign = value >= 0 ? '+' : '-';
-            return String.format("%c%d.%d", sign, upper, lower);
+            return String.format("%c%d.%d EV", sign, upper, lower);
         }
         default:
             return "?";

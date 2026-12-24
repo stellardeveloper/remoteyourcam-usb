@@ -1,5 +1,5 @@
 /**
- * Copyright 2013 Nils Assbeck, Guersel Ayaz and Michael Zoech
+ * Copyright 2013 Nils Assbeck, Guersel Ayaz and Michael Zoech, 2026 Dr. W. Strickling
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -15,6 +15,8 @@
  */
 package com.remoteyourcam.usb.ptp;
 
+import android.util.Log;
+
 import java.io.BufferedReader;
 import java.io.BufferedWriter;
 import java.io.IOException;
@@ -22,6 +24,7 @@ import java.io.InputStreamReader;
 import java.io.OutputStreamWriter;
 import java.lang.reflect.Field;
 import java.lang.reflect.Modifier;
+import java.util.Locale;
 
 public class PtpConstants {
 
@@ -30,11 +33,16 @@ public class PtpConstants {
     // virtual properties defined in Camera.java
     // get property description: PtpConstants.propertyToString(property)
 
+    private static final String TAG = PtpConstants.class.getSimpleName();
+
     public static final int CanonVendorId = 0x04a9;
     public static final int NikonVendorId = 0x04b0;
+    public static final int SonyVendorId  = 0x054C;
+    public static boolean   useSony = true; // only for debugging / switch false if not working for release version
 
     public static boolean isCompatibleVendor(int vendorId) {
-        return vendorId == CanonVendorId || vendorId == NikonVendorId;
+        return vendorId == CanonVendorId || vendorId == NikonVendorId || (vendorId == SonyVendorId && useSony);
+        // corresponding camera-specific class will be instantiated in PtpUsbService.connect
     }
 
     public static class Product {
@@ -68,6 +76,7 @@ public class PtpConstants {
     }
 
     public static class Operation {
+        // these identifier names are displayed in class.getDeclaredFields() to display their names!
         public static final int UndefinedOperationCode = 0x1000;
         public static final int GetDeviceInfo = 0x1001;
         public static final int OpenSession = 0x1002;
@@ -98,6 +107,9 @@ public class PtpConstants {
         public static final int GetPartialObject = 0x101B;
         public static final int InitiateOpenCapture = 0x101C;
 
+
+        // Nikon constants
+
         public static final int NikonInitiateCaptureRecInSdram = 0x90C0;
         public static final int NikonAfDrive = 0x90C1;
         public static final int NikonChangeCameraMode = 0x90C2;
@@ -119,7 +131,7 @@ public class PtpConstants {
         public static final int NikonMfDrive = 0x9204;
         public static final int NikonChangeAfArea = 0x9205;
         public static final int NikonAfDriveCancel = 0x9206;
-        public static final int NikonInitiateCaptureRecInMedia = 0x9207;
+//        public static final int NikonInitiateCaptureRecInMedia = 0x9207;
         public static final int NikonGetObjectPropsSupported = 0x9801;
         public static final int NikonGetObjectPropDesc = 0x9802;
         public static final int NikonGetObjectPropValue = 0x9803;
@@ -140,10 +152,22 @@ public class PtpConstants {
         public static final int EosRemoteReleaseOff = 0x9129;
         public static final int EosGetLiveViewPicture = 0x9153;
         public static final int EosDriveLens = 0x9155;
+
+        // Sony PTP2 operation constants
+        public static final int Sony_SDIO_Connect  = 0x9201;
+        public static final int Sony_SDIO_GetExtDeviceInfo= 0x9202;
+        public static final int Sony_SDIO_SetExtDevicePropValue  = 0x9205;
+        public static final int Sony_SDIO_ControlDevice  = 0x9207;
+        public static final int Sony_SDIO_GetAllExtDevicePropInfo  = 0x9209;
+
     }
 
     public static String operationToString(int operation) {
-        return constantToString(Operation.class, operation);
+        return operationToString(operation, 0);
+    }
+
+    public static String operationToString(int operation, int vendorId) {
+        return constantToString(Operation.class, operation, vendorId);
     }
 
     public static class Event {
@@ -173,10 +197,20 @@ public class PtpConstants {
         public static final int EosWillSoonShutdown = 0xC18D;
         public static final int EosBulbExposureTime = 0xc194;
 
+        // Sony PTP2 event constants
+        public static final int Sony_SDIE_ObjectAdded =0xC201;
+        public static final int Sony_SDIE_ObjectRemoved =0xC202;
+        public static final int Sony_SDIE_DevicePropChanged=0xC203;
+
+
     }
 
     public static String eventToString(int event) {
-        return constantToString(Event.class, event);
+        return eventToString(event, 0);
+    }
+
+    public static String eventToString(int event, int vendorId) {
+        return constantToString(Event.class, event, vendorId);
     }
 
     public static class Response {
@@ -271,6 +305,12 @@ public class PtpConstants {
         public static final int EosCRW = 0xb101;
         public static final int EosCRW3 = 0xb103;
         public static final int EosMOV = 0xb104;
+
+        // Sony
+        public static final int Sony_RAW = 0xb101;
+        public static final int Sony_HEIF = 0xb110;
+        public static final int Sony_MPO = 0xb301;
+
     }
 
     public static String objectFormatToString(int objectFormat) {
@@ -283,7 +323,7 @@ public class PtpConstants {
         public static final int BatteryLevel = 0x5001;
         public static final int FunctionalMode = 0x5002;
         public static final int ImageSize = 0x5003;  // Nikon
-        public static final int CompressionSetting = 0x5004; // Nikon
+        public static final int CompressionSetting = 0x5004; // Nikon +Sony
         public static final int WhiteBalance = 0x5005;
         public static final int RGBGain = 0x5006;
         public static final int FNumber = 0x5007; // Aperture Value
@@ -345,10 +385,16 @@ public class PtpConstants {
         public static final int NikonExposureIndicateStatus = 0xD1B1;
         public static final int NikonActivePicCtrlItem = 0xD200;
         public static final int NikonEnableAfAreaPoint = 0xD08D;
+
+        // Sony constants in SonyCamera.java
     }
 
     public static String propertyToString(int property) {
-        return constantToString(Property.class, property);
+        return propertyToString(property, 0);
+    }
+
+    public static String propertyToString(int property, int vendorId) {
+        return constantToString(Property.class, property, vendorId);
     }
 
     public static class Datatype {
@@ -402,17 +448,28 @@ public class PtpConstants {
      * Returns a string representation of the code field an PTP packet.
      */
     public static String codeToString(int type, int code) {
+        return codeToString(type, code, 0);
+    }
+
+    public static String codeToString(int type, int code, int vendorId) {
         switch (type) {
         case Type.Command:
         case Type.Data:
-            return operationToString(code);
+            return operationToString(code, vendorId);
         case Type.Response:
             return responseToString(code);
         case Type.Event:
-            return eventToString(code);
+            return eventToString(code, vendorId);
         default:
             return String.format("0x%04x", code);
         }
+    }
+
+    public static String getVendorPrefix(int vendorId) {
+        if (vendorId == CanonVendorId) return "Eos";
+        if (vendorId == NikonVendorId) return "Nikon";
+        if (vendorId == SonyVendorId) return "Sony";
+        return null;
     }
 
     /**
@@ -420,19 +477,43 @@ public class PtpConstants {
      * in the specified {@code clazz}.
      */
     public static String constantToString(Class<?> clazz, int constant) {
-        String hexString = String.format("0x%04x", constant);
+        return constantToString(clazz, constant, 0);
+    }
+
+    public static String constantToString(Class<?> clazz, int constant, int vendorId) {
+        // check vendorId to select the appropriate constant names
+        int effectiveVendorId = vendorId;
+        if (effectiveVendorId == 0 && PtpUsbService.usbDevice != null) {
+            effectiveVendorId = PtpUsbService.usbDevice.getVendorId();
+        }
+        String hexString = String.format("0x%04X", constant);
+        String vendorPrefix = getVendorPrefix(effectiveVendorId);
+        Field firstMatch = null;
+
         for (Field f : clazz.getDeclaredFields()) {
             if (f.getType() != int.class || !Modifier.isStatic(f.getModifiers()) || !Modifier.isFinal(f.getModifiers())) {
                 continue;
             }
             try {
                 if (f.getInt(null) == constant) {
-                    return f.getName() + "(" + hexString + ")";
+                    String name = f.getName();
+                    if (vendorPrefix != null) {
+                        String lowerName = name.toLowerCase(Locale.US);
+                        String lowerPrefix = vendorPrefix.toLowerCase(Locale.US);
+                        if (lowerName.startsWith(lowerPrefix) || (effectiveVendorId == CanonVendorId && lowerName.startsWith("canon"))) {
+                            return name + " (" + hexString + ")";
+                        }
+                    }
+                    if (firstMatch == null) {
+                        firstMatch = f;
+                    }
                 }
             } catch (Throwable e) {
                 // nop
-                e.printStackTrace();
             }
+        }
+        if (firstMatch != null) {
+            return firstMatch.getName() + " (" + hexString + ")";
         }
         return hexString;
     }
@@ -442,7 +523,7 @@ public class PtpConstants {
      * names(codes).
      *
      * @throws IOException
-     */
+     * /
     public static void main(String[] args) throws IOException {
         BufferedReader reader = new BufferedReader(new InputStreamReader(System.in));
         BufferedWriter writer = new BufferedWriter(new OutputStreamWriter(System.out));
@@ -500,4 +581,5 @@ public class PtpConstants {
 
         writer.flush();
     }
+    */
 }

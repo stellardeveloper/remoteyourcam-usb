@@ -15,6 +15,8 @@
  */
 package com.remoteyourcam.usb.ptp.model;
 
+import android.util.Log;
+
 import java.nio.ByteBuffer;
 import java.util.Arrays;
 
@@ -25,6 +27,8 @@ import com.remoteyourcam.usb.ptp.PtpConstants;
  * Device info data set as defined by PTP standard.
  */
 public class DeviceInfo {
+
+    private static final String TAG = DeviceInfo.class.getSimpleName();
 
     public short standardVersion;
     public int vendorExtensionId;
@@ -107,7 +111,7 @@ public class DeviceInfo {
 
     private static void appendU16Array(StringBuilder b, String name, Class<?> cl, int[] a) {
         Arrays.sort(a);
-        b.append(name).append(":\n");
+        b.append(name).append(":\n"); // eg "OperationsSupported" ...
         for (int i = 0; i < a.length; ++i) {
             b.append("    ").append(PtpConstants.constantToString(cl, a[i])).append('\n');
         }

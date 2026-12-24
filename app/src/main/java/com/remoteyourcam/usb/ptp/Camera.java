@@ -1,5 +1,5 @@
 /**
- * Copyright 2013 Nils Assbeck, Guersel Ayaz and Michael Zoech
+ * Copyright 2013 Nils Assbeck, Guersel Ayaz and Michael Zoech, 2026 Dr. W. Strickling
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -60,7 +60,8 @@ public interface Camera { //EosCamera extends PtpCamera ... implements interface
 
         void onCameraStopped(Camera camera);
 
-        void onNoCameraFound();
+        void onNoCameraFound(); // searching for compatible device failed
+        void onCameraDetached(); // device detached
 
         void onError(String message);
 
@@ -91,6 +92,9 @@ public interface Camera { //EosCamera extends PtpCamera ... implements interface
         void onFocusPointsChanged();
 
         void onObjectAdded(int handle, int format);
+
+        void onSendMessage(String message);
+        void onSendAlert(String message, int alertID);
     }
 
     // callbacks aren't on UI thread

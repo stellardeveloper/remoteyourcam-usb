@@ -1,5 +1,5 @@
 /**
- * Copyright 2013 Nils Assbeck, Guersel Ayaz and Michael Zoech
+ * Copyright 2013 Nils Assbeck, Guersel Ayaz and Michael Zoech, 2026 Dr. W. Strickling
  * <p>
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -48,6 +48,7 @@ import com.remoteyourcam.usb.ptp.commands.RetrieveImageInfoAction;
 import com.remoteyourcam.usb.ptp.commands.RetrievePictureAction;
 import com.remoteyourcam.usb.ptp.commands.SetDevicePropValueCommand;
 import com.remoteyourcam.usb.ptp.commands.SimpleCommand;
+import com.remoteyourcam.usb.ptp.commands.sony.SonyEventCheckCommand;
 import com.remoteyourcam.usb.ptp.model.DeviceInfo;
 import com.remoteyourcam.usb.ptp.model.DevicePropDesc;
 import com.remoteyourcam.usb.ptp.model.LiveViewData;
@@ -60,6 +61,8 @@ public abstract class PtpCamera implements Camera { // implements interface Came
 
     public static int ON_DEVICE_BUSY_SLEEP = 200; // ms
     public static int MAX_REQUEUECOUNTER   = 1000/ON_DEVICE_BUSY_SLEEP;  // for avoiding endless command requeues in onDeviceBusy
+
+//    public static final int PTP_RC_OK      = PtpConstants.Response.Ok; // currently only used by Sony libraries
 
     public interface IO {
         void handleCommand(Command command);
@@ -83,9 +86,9 @@ public abstract class PtpCamera implements Camera { // implements interface Came
     private final WorkerThread workerThread = new WorkerThread();
     public final PtpUsbConnection connection;
 
-    protected final Handler handler = new Handler();
+    public final Handler handler = new Handler();
     public final LinkedBlockingQueue<PtpAction> queue = new LinkedBlockingQueue<PtpAction>();
-    protected CameraListener listener;
+    public CameraListener listener;
     protected State state;
 
     private int transactionId;
@@ -109,12 +112,12 @@ public abstract class PtpCamera implements Camera { // implements interface Came
 
     // current property values and descriptions
     protected final Map<Integer, DevicePropDesc> ptpPropertyDesc = new HashMap<Integer, DevicePropDesc>();
-    protected final Map<Integer, Integer> ptpProperties = new HashMap<Integer, Integer>();
-    protected final Map<Integer, Integer> properties = new HashMap<Integer, Integer>();
+    public final Map<Integer, Integer> ptpProperties = new HashMap<Integer, Integer>();
+//    public final Map<Integer, Integer> properties = new HashMap<Integer, Integer>();
     public final Map<Integer, int[]> propertyDescriptions = new HashMap<Integer, int[]>(); // this map contains valid values [] from camera for Integer virtual property
     protected final Set<Integer> ptpInternalProperties = new HashSet<Integer>();
 
-    private final int vendorId;
+    private final int vendorId; // see ptpConstants, camera-specific class will be instantiated in PtpUsbService.connect
     protected final int productId;
 
     private WorkerListener workerListener;
@@ -145,10 +148,7 @@ public abstract class PtpCamera implements Camera { // implements interface Came
         };
         workerThread.setUncaughtExceptionHandler(h);
         workerThread.start();
-        if (AppConfig.LOG) {
-//            Log.i("camera PtpCamera", String.valueOf(pictureSampleSize));
-            Log.i(TAG, String.format("Starting session for VendorID: %04x, ProductID: %04x, Device: %s", vendorId, productId, device.getDeviceName()));
-        }
+        if (AppConfig.LOG) Log.i(TAG, String.format("Starting session for VendorID: %04x, ProductID: %04x, Device: %s", vendorId, productId, device.getDeviceName()));
     }
 
     protected void addPropertyMapping(int virtual, int ptp) {
@@ -177,7 +177,15 @@ public abstract class PtpCamera implements Camera { // implements interface Came
     }
 
     public void shutdownHard() {
-        if (AppConfig.LOG) Log.d (TAG, "* PtpCamera.shutdownHard, set state = Stopped");
+        if (AppConfig.LOG) Log.d (TAG, "* PtpCamera.shutdownHard, set state = Stopped session still open: " + isSessionOpen());
+        try { queue.clear(); } catch (Exception e) {}
+        try {
+            if (isSessionOpen()) {
+                closeSession(); // will call handler
+            } else listener.onCameraStopped(this);
+        } catch (Exception e) {
+            e.printStackTrace();
+        }
         state = State.Stopped;
         synchronized (workerThread) {
             workerThread.stop = true;
@@ -198,7 +206,7 @@ public abstract class PtpCamera implements Camera { // implements interface Came
     }
 
     public int currentTransactionId() {
-        return transactionId;
+        return Math.max(0, transactionId - 1);
     }
 
     public void resetTransactionId() {
@@ -207,6 +215,10 @@ public abstract class PtpCamera implements Camera { // implements interface Came
 
     public int getProductId() {
         return productId;
+    }
+
+    public int getVendorId() {
+        return vendorId;
     }
 
     public void setDeviceInfo(DeviceInfo deviceInfo) {
@@ -219,7 +231,6 @@ public abstract class PtpCamera implements Camera { // implements interface Came
         for (int i = 0; i < deviceInfo.operationsSupported.length; ++i) {
             operations.add(deviceInfo.operationsSupported[i]);
         }
-
         onOperationCodesReceived(operations);
     }
 
@@ -247,7 +258,7 @@ public abstract class PtpCamera implements Camera { // implements interface Came
     }
 
     public void onSessionOpened() {
-        if (AppConfig.LOG) Log.d (TAG, "* PtpCamera.onSessionOpened, set state = Active");
+        if (AppConfig.LOG) Log.d (TAG, "* PtpCamera.onSessionOpened, set state = Active, call listener.onCameraStarted");
         state = State.Active;
         PtpSettings.clearNumericPropertyMaps ();
         handler.post(new Runnable() {
@@ -261,7 +272,7 @@ public abstract class PtpCamera implements Camera { // implements interface Came
     }
 
     public void onSessionClosed() {
-        if (AppConfig.LOG) Log.d (TAG, "* PtpCamera.onSessionClosed, shutdownhard");
+        if (AppConfig.LOG) Log.d (TAG, "* PtpCamera.onSessionClosed, shutdownhard, call listener.onCameraStopped");
         PtpSettings.clearNumericPropertyMaps ();
         shutdownHard();
         handler.post(new Runnable() {
@@ -278,15 +289,16 @@ public abstract class PtpCamera implements Camera { // implements interface Came
 //        if (AppConfig.LOG) {Log.i(TAG, "onPropertyChanged " + PtpPropertyHelper.propertyToString(this, property) + ": " + value);}
         ptpProperties.put(property, value);
         final Integer virtual = ptpToVirtualProperty.get(property);
-        if (AppConfig.LOG || AppConfig.LOG_COMMANDS) {
-            Log.i(TAG, String.format("onPropertyChanged %s %s (%d)", PtpConstants.propertyToString(property),
+        if (AppConfig.LOG_COMMANDS) { // || AppConfig.LOG) {
+            Log.i(TAG, String.format("onPropertyChanged %s %s (%d)", PtpConstants.propertyToString(property, vendorId),
                     virtual != null ? propertyToString(virtual, value) : "", value));
         }
         if (virtual != null) {
             handler.post(new Runnable() {
                 @Override
                 public void run() {
-                    properties.put(virtual, value);
+//                    properties.put(virtual, value);
+                    ptpProperties.put(virtual, value);
                     if (listener != null) {
                         listener.onPropertyChanged(virtual, value);
                     }
@@ -297,7 +309,7 @@ public abstract class PtpCamera implements Camera { // implements interface Came
 
     public void onPropertyDescChanged(int property, final int[] values) { //called by GetDevicePropDescCommand.exec
         final Integer virtual = ptpToVirtualProperty.get(property);
-        if (AppConfig.LOG) {
+        if (AppConfig.LOG_COMMANDS) {
         try {
             Log.d(TAG,
                     String.format("onPropertyDescChanged 0x%04x (%s):\n%s", property, PtpPropertyHelper.virtualPropertyToString(virtual),  // TODO changed here to PtpPropertyHelper.virtualPropertyToString
@@ -495,9 +507,9 @@ public abstract class PtpCamera implements Camera { // implements interface Came
     }
 
     public void onPtpError(final String message) {
-        if (AppConfig.LOG) {
-            Log.e(TAG, "* Ptpcamera.onPtpError: " + message);
-        }
+        if (AppConfig.LOG) Log.e(TAG, "* Ptpcamera.onPtpError: " + message);
+
+
         state = State.Error;
         if (state == State.Active) {
             shutdown();
@@ -514,10 +526,17 @@ public abstract class PtpCamera implements Camera { // implements interface Came
         });
     }
 
-    private void onUsbError(final String message) { // called from here (handle command)
+    protected void onUsbError(final String message) { // called from here (handle command)
         if (AppConfig.LOG) {
-            Log.e(TAG, "Ptpcamera.onUsbError: " + message);
+            if (AppConfig.LOG) Log.e(TAG, "Ptpcamera.onUsbError 1: " + message);
+//            if (message.contains("GetDeviceInfo")) return;
         }
+//        if (message.contains("GetDeviceInfoCommand")) {
+//            if (AppConfig.LOG) Log.d(TAG, "PtpCamera.onUsbError 3: " + message);
+//            ((SonyCamera)this).onSdioPhase2Complete();
+//        }
+
+
         queue.clear();
         shutdownHard();
         state = State.Error;
@@ -624,144 +643,154 @@ public abstract class PtpCamera implements Camera { // implements interface Came
             notifyWorkEnded();
         }
 
-        @Override
-        public void handleCommand(Command command) {
-            if (AppConfig.LOG_COMMANDS) {
-                Log.i(TAG, "handleCommand: " + command.getClass().getSimpleName());
-            }
-            if (command instanceof GetObjectHandlesCommand) {
-                command = command;
-            }
 
-            ByteBuffer b = smallIn;
-            b.position(0);
-            command.encodeCommand(b);
+public void handleCommand(Command command) {
+    if (AppConfig.LOG_COMMANDS) {
+        Log.i(TAG, "** PtpCamera.handleCommand1: " + command.getClass().getSimpleName() +"; State Active: " +(state == PtpCamera.State.Active));   //TODO
+    }
+    if (command instanceof GetObjectHandlesCommand) {
+        command = command;
+    }
 
-            int outLen = b.position();
+    ByteBuffer b = smallIn;
+    b.position(0);
+    command.encodeCommand(b);
 
-            int res = connection.bulkTransferOut(b.array(), outLen, AppConfig.USB_TRANSFER_TIMEOUT);
-            if (res < outLen) {
-                    if (res< 0) {
-                        onUsbError("Send command: " +command.getClass().getSimpleName());
-                    } else {
-                        onUsbError(String.format("Send Command, result %d of %d", res, outLen));
-                    }
+    int outLen = b.position();
+
+    int res = connection.bulkTransferOut(b.array(), outLen, AppConfig.USB_TRANSFER_TIMEOUT);
+//    if (AppConfig.LOG_COMMANDS) { Log.i(TAG, String.format("handleCommand, bulkTransferOut:  result %d of %d", res, outLen)); }
+    if (res < outLen) {
+        if (res< 0) {
+//            if (AppConfig.LOG_COMMANDS) { Log.i(TAG, "UsbError Send command: " +command.getClass().getSimpleName()); }
+            onUsbError("Send command: " +command.getClass().getSimpleName());
+        } else {
+            onUsbError(String.format("Send Command, result %d of %d", res, outLen));
+        }
+        return;
+    }
+
+    if (command.hasDataToSend()) {
+        b = ByteBuffer.allocate(connection.getMaxPacketOutSize());
+        b.order(ByteOrder.LITTLE_ENDIAN);
+        command.encodeData(b);
+        outLen = b.position();
+        res = connection.bulkTransferOut(b.array(), outLen, AppConfig.USB_TRANSFER_TIMEOUT);
+        if (res < outLen) {
+            if (res< 0) {
+                onUsbError("Send Command Data: " +command.getClass().getSimpleName());
+            } else  onUsbError(String.format("Send Data, Result: %d of %d", res, outLen));
+            return;
+        }
+    }
+
+    while (!command.hasResponseReceived()) {
+        int maxPacketSize = maxPacketInSize;
+        ByteBuffer in = smallIn;
+        in.position(0);
+
+        res = 0;
+        while (res == 0) {
+            res = connection.bulkTransferIn(in.array(), maxPacketSize, AppConfig.USB_TRANSFER_TIMEOUT);
+//            if (AppConfig.LOG_COMMANDS) {Log.i(TAG, "handleCommand, bulkTransferIn result: " + res ); }
+        }
+        if (res < 12) {
+            if (command instanceof SonyEventCheckCommand) {
+                Log.d (TAG, "PtpCamera.handleCommand 4: SonyEventCheckCommand. => Return");
                 return;
             }
-
-            if (command.hasDataToSend()) {
-                b = ByteBuffer.allocate(connection.getMaxPacketOutSize());
-                b.order(ByteOrder.LITTLE_ENDIAN);
-                command.encodeData(b);
-                outLen = b.position();
-                res = connection.bulkTransferOut(b.array(), outLen, AppConfig.USB_TRANSFER_TIMEOUT);
-                if (res < outLen) {
-                    if (res< 0) {
-                        onUsbError("Send Command Data: " +command.getClass().getSimpleName());
-                    } else  onUsbError(String.format("Send Data, Result: %d of %d", res, outLen));
-                    return;
-                }
-            }
-
-            while (!command.hasResponseReceived()) {
-                int maxPacketSize = maxPacketInSize;
-                ByteBuffer in = smallIn;
-                in.position(0);
-
-                res = 0;
-                while (res == 0) {
-                    res = connection.bulkTransferIn(in.array(), maxPacketSize, AppConfig.USB_TRANSFER_TIMEOUT);
-                }
-                if (res < 12) {
-                    onUsbError(String.format("Couldn't read header, only %d bytes available!", res));
-                    return;
-                }
-
-                int read = res;
-                int length = in.getInt();
-                ByteBuffer infull = null;
-
-                if (read < length) {
-                    if (length > fullInSize) {
-                        fullInSize = (int) (length * 1.5);
-                        fullIn = ByteBuffer.allocate(fullInSize);
-                        fullIn.order(ByteOrder.LITTLE_ENDIAN);
-                    }
-                    infull = fullIn;
-                    infull.position(0);
-                    infull.put(in.array(), 0, read);
-                    maxPacketSize = bigInSize;
-
-                    int nextSize = Math.min(maxPacketSize, length - read);
-                    int nextSize2 = Math.max(0, Math.min(maxPacketSize, length - read - nextSize));
-                    int nextSize3 = 0;
-
-                    r1.queue(bigIn1, nextSize);
-
-                    if (nextSize2 > 0) {
-                        r2.queue(bigIn2, nextSize2);
-                    }
-
-                    while (read < length) {
-
-                        nextSize3 = Math.max(0, Math.min(maxPacketSize, length - read - nextSize - nextSize2));
-
-                        if (nextSize3 > 0) {
-                            bigIn3.position(0);
-                            r3.queue(bigIn3, nextSize3);
-                        }
-
-                        if (nextSize > 0) {
-                            connection.requestWait();
-                            System.arraycopy(bigIn1.array(), 0, infull.array(), read, nextSize);
-                            read += nextSize;
-                        }
-
-                        nextSize = Math.max(0, Math.min(maxPacketSize, length - read - nextSize2 - nextSize3));
-
-                        if (nextSize > 0) {
-                            bigIn1.position(0);
-                            r1.queue(bigIn1, nextSize);
-                        }
-
-                        if (nextSize2 > 0) {
-                            connection.requestWait();
-                            System.arraycopy(bigIn2.array(), 0, infull.array(), read, nextSize2);
-                            read += nextSize2;
-                        }
-
-                        nextSize2 = Math.max(0, Math.min(maxPacketSize, length - read - nextSize - nextSize3));
-
-                        if (nextSize2 > 0) {
-                            bigIn2.position(0);
-                            r2.queue(bigIn2, nextSize2);
-                        }
-
-                        if (nextSize3 > 0) {
-                            connection.requestWait();
-                            System.arraycopy(bigIn3.array(), 0, infull.array(), read, nextSize3);
-                            read += nextSize3;
-                        }
-                    }
-                } else {
-                    infull = in;
-                }
-
-                infull.position(0);
-                try {
-                    command.receivedRead(infull);
-                    infull = null;
-                } catch (RuntimeException e) {
-                    // TODO user could send us some data here
-                    if (AppConfig.LOG) {
-                        Log.e(TAG, "Exception " + e.getLocalizedMessage());
-                        e.printStackTrace();
-                    }
-                    onPtpError(String.format("Error parsing %s with length %d", command.getClass().getSimpleName(),
-                            length));
-                }
-            }
+//            if (AppConfig.LOG_COMMANDS) {Log.i(TAG, "handleCommand, " +String.format("Couldn't read header, only %d bytes available!", res));}
+            onUsbError(String.format("Couldn't read header, only %d bytes available!", res));
+            return;
         }
+
+        int read = res;
+        int length = in.getInt();
+        ByteBuffer infull = null;
+
+        if (read < length) {
+            if (length > fullInSize) {
+                fullInSize = (int) (length * 1.5);
+                fullIn = ByteBuffer.allocate(fullInSize);
+                fullIn.order(ByteOrder.LITTLE_ENDIAN);
+            }
+            infull = fullIn;
+            infull.position(0);
+            infull.put(in.array(), 0, read);
+            maxPacketSize = bigInSize;
+
+            int nextSize = Math.min(maxPacketSize, length - read);
+            int nextSize2 = Math.max(0, Math.min(maxPacketSize, length - read - nextSize));
+            int nextSize3 = 0;
+
+            r1.queue(bigIn1, nextSize);
+
+            if (nextSize2 > 0) {
+                r2.queue(bigIn2, nextSize2);
+            }
+
+            while (read < length) {
+
+                nextSize3 = Math.max(0, Math.min(maxPacketSize, length - read - nextSize - nextSize2));
+
+                if (nextSize3 > 0) {
+                    bigIn3.position(0);
+                    r3.queue(bigIn3, nextSize3);
+                }
+
+                if (nextSize > 0) {
+                    connection.requestWait();
+                    System.arraycopy(bigIn1.array(), 0, infull.array(), read, nextSize);
+                    read += nextSize;
+                }
+
+                nextSize = Math.max(0, Math.min(maxPacketSize, length - read - nextSize2 - nextSize3));
+
+                if (nextSize > 0) {
+                    bigIn1.position(0);
+                    r1.queue(bigIn1, nextSize);
+                }
+
+                if (nextSize2 > 0) {
+                    connection.requestWait();
+                    System.arraycopy(bigIn2.array(), 0, infull.array(), read, nextSize2);
+                    read += nextSize2;
+                }
+
+                nextSize2 = Math.max(0, Math.min(maxPacketSize, length - read - nextSize - nextSize3));
+
+                if (nextSize2 > 0) {
+                    bigIn2.position(0);
+                    r2.queue(bigIn2, nextSize2);
+                }
+
+                if (nextSize3 > 0) {
+                    connection.requestWait();
+                    System.arraycopy(bigIn3.array(), 0, infull.array(), read, nextSize3);
+                    read += nextSize3;
+                }
+            }
+        } else {
+            infull = in;
+        }
+
+        infull.position(0);
+        try {
+            command.receivedRead(infull);
+            infull = null;
+        } catch (RuntimeException e) {
+            // TODO user could send us some data here
+            if (AppConfig.LOG) {
+                Log.e(TAG, "PtpCamera.handleCommand 8 Exception " + e.getLocalizedMessage());
+                e.printStackTrace();
+            }
+            onPtpError(String.format("Error parsing %s with length %d", command.getClass().getSimpleName(),
+                    length));
+        }
+    }
+}  // handleCommand
+
+
 
         private void notifyWorkStarted() {
             WorkerListener l = workerListener;
@@ -779,8 +808,13 @@ public abstract class PtpCamera implements Camera { // implements interface Came
     }
 
     protected void openSession() {
-        if (AppConfig.LOG) Log.d (TAG, "* PtpCamera.openSession, queue.add(new OpenSessionCommand)");
+
+        if (AppConfig.LOG) Log.d (TAG, "* PtpCamera.openSession 1, State: " +getState() +", isSessionOpen: " +isSessionOpen());
+//        if (! (state == State.Active || state == State.Starting)) {
+//        if (AppConfig.LOG) Log.d (TAG, "* PtpCamera.openSession 2, queue.add(new OpenSessionCommand)");
+//            if (!isSessionOpen())
         queue.add(new OpenSessionCommand(this));
+//        }
     }
 
     protected void closeSession() {
@@ -801,12 +835,13 @@ public abstract class PtpCamera implements Camera { // implements interface Came
     @Override
     public boolean isSessionOpen() {
         return state == State.Active;
+//                || state == State.Starting;
     }
 
     @Override
-    public int getProperty(final int property) {
-        if (properties.containsKey(property)) {
-            return properties.get(property);
+    public int getProperty(final int property) { // returns a value from Map properties
+        if (ptpProperties.containsKey(property)) {
+            return ptpProperties.get(property);
         }
         return 0x7fffffff;
     }
@@ -849,11 +884,15 @@ public abstract class PtpCamera implements Camera { // implements interface Came
         }
     }
 
+    public DevicePropDesc getDevicePropDesc(int ptpProperty) {
+        return ptpPropertyDesc.get(ptpProperty);
+    }
+
     @Override
     public String propertyToString(int property, int value) {
         Integer ptpProperty = virtualToPtpProperty.get(property);
         if (ptpProperty != null) {
-            String text = PtpPropertyHelper.mapToString(productId, ptpProperty, value);
+            String text = PtpPropertyHelper.mapToString(productId, ptpProperty, value); // Calculates value or returns value from special map
             return text != null ? text : "?";
         } else {
             return "";

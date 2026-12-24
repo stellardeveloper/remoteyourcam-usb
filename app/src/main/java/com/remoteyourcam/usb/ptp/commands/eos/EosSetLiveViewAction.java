@@ -26,6 +26,7 @@ import com.remoteyourcam.usb.ptp.PtpConstants;
 import com.remoteyourcam.usb.ptp.PtpConstants.Property;
 import com.remoteyourcam.usb.ptp.PtpConstants.Response;
 import com.remoteyourcam.usb.ptp.PtpUsbService;
+import com.remoteyourcam.usb.ptp.SonyCamera;
 
 public class EosSetLiveViewAction implements PtpAction {
 
@@ -50,6 +51,7 @@ public class EosSetLiveViewAction implements PtpAction {
         liveViewDelay = delay_ms;
     }
 
+    String liveViewMessage = "** LV-Message: **";
     @Override
     public void exec(IO io) {
         int evfMode = camera.getPtpProperty(Property.EosEvfMode); // EosEvfOutputDevice, EosEvfMode?
@@ -69,9 +71,13 @@ public class EosSetLiveViewAction implements PtpAction {
 
             if (setEvfMode.getResponseCode() == Response.DeviceBusy) {
                 camera.onDeviceBusy(this, true);
+                liveViewMessage += "\nDeviceBusy 1";
+                postMessage();
                 return;
             } else if (setEvfMode.getResponseCode() != Response.Ok) {
                 camera.onPtpWarning("Couldn't open liveView 1");
+                liveViewMessage += "\nCouldn't open liveView 1";
+                postMessage();
                 return;
             }
             try {
@@ -94,15 +100,19 @@ public class EosSetLiveViewAction implements PtpAction {
 
         if (setOutputDevice.getResponseCode() == Response.DeviceBusy) {
             camera.onDeviceBusy(this, true);
+            liveViewMessage += "\nDeviceBusy 1";
         } else if (setOutputDevice.getResponseCode() == Response.Ok) {
             if (!enabled) {
                 camera.onLiveViewStopped();
+                liveViewMessage += "\ncamera.onLiveViewStopped";
             } else {
                 camera.onLiveViewStarted();
+                liveViewMessage += "\ncamera.onLiveViewStarted";
             }
 //            return;
         } else {
             camera.onPtpWarning("Couldn't open liveView 2");
+            liveViewMessage += "\nCouldn't open liveView 2";
         }
 
         // send EvfMode.DISABLE AFTER  EosEvfOutputDevice command
@@ -119,13 +129,34 @@ public class EosSetLiveViewAction implements PtpAction {
 
             if (setEvfMode.getResponseCode() == Response.DeviceBusy) {
                 camera.onDeviceBusy(this, true);
+                liveViewMessage += "\nDeviceBusy 2";
+                postMessage();
                 return;
             } else if (setEvfMode.getResponseCode() != Response.Ok) {
                 camera.onPtpWarning("Couldn't open liveView 3");
+                liveViewMessage += "\nCouldn't open liveView 3: " + setEvfMode.getResponseCode();
+                postMessage();
                 return;
             }
-        } //else Log.d (TAG, "LiveView disable, wrong mode!!");
+        } else {
+//            Log.d (TAG, "LiveView disable, wrong mode!!");
+//            liveViewMessage += "\nLiveView disable, wrong mode: " + evfMode;
+        }
+        postMessage();
     }
+
+    public void postMessage () {
+        final String msg = liveViewMessage;
+        camera.handler.post(new Runnable() {
+            @Override
+            public void run() {
+                if (camera.listener != null) {
+                    camera.listener.onSendMessage(msg);
+                }
+            }
+        });
+    }
+
 
     @Override
     public void reset() {

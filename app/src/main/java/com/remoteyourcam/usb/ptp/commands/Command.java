@@ -66,7 +66,7 @@ public abstract class Command implements PtpAction { // EosCommand resp. NikonCo
      */
     public void encodeData(ByteBuffer b) {
         if (AppConfig.LOG_PACKETS) {
-            Log.i(TAG, "Command.encodeData, data packet for " + getClass().getSimpleName() +", length: " +b.getInt(0));
+            Log.i(TAG, "  Command.encodeData, data packet for " + getClass().getSimpleName() +", length: " +b.getInt(0));
             PacketUtil.logHexdump(TAG, b.array(), b.getInt(0));
         }
     }
@@ -81,8 +81,8 @@ public abstract class Command implements PtpAction { // EosCommand resp. NikonCo
      */
     protected void decodeData(ByteBuffer b, int length) {
         if (AppConfig.LOG) {
-            Log.w(TAG, "Photo data arrived");
-            Log.w(TAG, "Received data packet but handler not implemented");
+//            Log.w(TAG, "  decodeData, Photo data arrived");
+            Log.w(TAG, "  decodeData, Received data packet but handler not implemented");
         }
     }
 
@@ -113,10 +113,11 @@ public abstract class Command implements PtpAction { // EosCommand resp. NikonCo
         int tx = b.getInt();
 
         if (AppConfig.LOG_COMMANDS) {
+            int vendorId = camera != null ? camera.getVendorId() : 0;
             Log.i(TAG,
-                    String.format("Received %s packet for %s, length %d, code %s, tx %d",
+                    String.format("  receivedRead, %s packet for %s, length %d, code %s, tx %d",
                             PtpConstants.typeToString(type), getClass().getSimpleName(), length,
-                            PtpConstants.codeToString(type, code), tx));
+                            PtpConstants.codeToString(type, code, vendorId), tx));
         }
         if (AppConfig.LOG_PACKETS) {
             PacketUtil.logHexdump(TAG, b.array(), length < 512 ? length : 512);
@@ -139,6 +140,7 @@ public abstract class Command implements PtpAction { // EosCommand resp. NikonCo
      */
     @Override
     public void reset() {
+        if (AppConfig.LOG_COMMANDS) {Log.i (TAG, "Command.reset, set responseCode = 0;");}
         responseCode = 0;
         hasResponseReceived = false;
     }
@@ -149,7 +151,7 @@ public abstract class Command implements PtpAction { // EosCommand resp. NikonCo
         b.putShort((short) code);
         b.putInt(camera.nextTransactionId());
         if (AppConfig.LOG_PACKETS) {
-            Log.i(TAG, "command packet for " + getClass().getSimpleName());
+            Log.i(TAG, "  encodeCommand 1 packet for class: " + getClass().getSimpleName());
             PacketUtil.logHexdump(TAG, b.array(), 12);
         }
     }
@@ -161,7 +163,7 @@ public abstract class Command implements PtpAction { // EosCommand resp. NikonCo
         b.putInt(camera.nextTransactionId());
         b.putInt(p0);
         if (AppConfig.LOG_PACKETS) {
-            Log.i(TAG, "command packet for " + getClass().getSimpleName());
+            Log.i(TAG, "  encodeCommand 2 packet for " + getClass().getSimpleName());
             PacketUtil.logHexdump(TAG, b.array(), 16);
         }
     }
@@ -174,7 +176,7 @@ public abstract class Command implements PtpAction { // EosCommand resp. NikonCo
         b.putInt(p0);
         b.putInt(p1);
         if (AppConfig.LOG_PACKETS) {
-            Log.i(TAG, "command packet for " + getClass().getSimpleName());
+            Log.i(TAG, "  encodeCommand 3 packet for " + getClass().getSimpleName());
             PacketUtil.logHexdump(TAG, b.array(), 20);
         }
     }
@@ -188,8 +190,10 @@ public abstract class Command implements PtpAction { // EosCommand resp. NikonCo
         b.putInt(p1);
         b.putInt(p2);
         if (AppConfig.LOG_PACKETS) {
-            Log.i(TAG, "command packet for " + getClass().getSimpleName());
+            Log.i(TAG, " encodeCommand 4 packet for " + getClass().getSimpleName());
             PacketUtil.logHexdump(TAG, b.array(), 24);
         }
     }
+
+//    public abstract void onPtpCommandComplete();
 }

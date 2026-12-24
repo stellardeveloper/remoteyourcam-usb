@@ -1,5 +1,5 @@
 /**
- * Copyright 2024 by Wolfgang Strickling
+ * Copyright 2024, 2026 by Wolfgang Strickling
  *
  * Methods for direct settings of shutter speed, iso, aperture, image quality
  * fr usage in module com.remoteyourcam.usb.ptp;
@@ -57,7 +57,7 @@ public class PtpSettings {
     public static void fillPropertyMap (Camera camera, int virtualProperty, int [] values) {
         switch (virtualProperty) {
             case Camera.Property.ShutterSpeed:
-                if (AppConfig.LOG) Log.i (TAG, "fillPropertyMap: numericShutterSpeedMap");
+                if (AppConfig.LOG_COMMANDS) Log.i (TAG, "fillPropertyMap: numericShutterSpeedMap");
                 numericShutterSpeedMap.clear();
                 long t0 = System.currentTimeMillis();
 
@@ -77,10 +77,11 @@ public class PtpSettings {
                         }
                     }
                 }
-                if (AppConfig.LOG ) Log.i (TAG, "filled PropertyMap : " +PtpPropertyHelper.virtualPropertyToString(virtualProperty) +", entries: " +numericShutterSpeedMap.size() +" in [ms] " +(System.currentTimeMillis()-t0));
+                if (AppConfig.LOG_COMMANDS) Log.i (TAG, "filled PropertyMap : " +PtpPropertyHelper.virtualPropertyToString(virtualProperty) +", entries: " +numericShutterSpeedMap.size() +" in [ms] " +(System.currentTimeMillis()-t0));
                 break;
+
             case Camera.Property.ApertureValue:
-                if (AppConfig.LOG) Log.i (TAG, "fillPropertyMap: numericApertureValueMap");
+                if (AppConfig.LOG_COMMANDS) Log.i (TAG, "fillPropertyMap: numericApertureValueMap");
                 numericApertureValueMap.clear();
                 for (int value : values ) {
                     if (camera instanceof EosCamera) {
@@ -93,8 +94,9 @@ public class PtpSettings {
                 }
                 if (AppConfig.LOG ) Log.i (TAG, "filled PropertyMap : " +PtpPropertyHelper.virtualPropertyToString(virtualProperty) +", entries: " +numericApertureValueMap.size());
                 break;
+
             case Camera.Property.IsoSpeed:
-                if (AppConfig.LOG) Log.i (TAG, "fillPropertyMap: numericIsoSpeedMap");
+                if (AppConfig.LOG_COMMANDS) Log.i (TAG, "fillPropertyMap: numericIsoSpeedMap");
                 numericIsoSpeedMap.clear();
                 for (int value : values ) {
                     if (camera instanceof EosCamera) {
@@ -105,9 +107,9 @@ public class PtpSettings {
                         numericIsoSpeedMap.put(value, (double) value); // Todo, ISO stored as clear integer value?
                 }
             }
-                if (AppConfig.LOG ) Log.i (TAG, "filled PropertyMap : " +PtpPropertyHelper.virtualPropertyToString(virtualProperty) +", entries: " +numericIsoSpeedMap.size());
+                if (AppConfig.LOG_COMMANDS) Log.i (TAG, "filled PropertyMap : " +PtpPropertyHelper.virtualPropertyToString(virtualProperty) +", entries: " +numericIsoSpeedMap.size());
                 break;
-            default:  if (AppConfig.LOG ) Log.i (TAG, "fillPropertyMap : " +PtpPropertyHelper.virtualPropertyToString(virtualProperty) +" map not present!");
+            default:  if (AppConfig.LOG_COMMANDS) Log.i (TAG, "fillPropertyMap : " +PtpPropertyHelper.virtualPropertyToString(virtualProperty) +" map not present!");
         }
     }
 
@@ -159,13 +161,18 @@ public class PtpSettings {
                 if (numericShutterSpeedMap.isEmpty()) {
                     value = findBestValueLogarithmic (eosNumericShutterSpeedMap, time_s);
                 } else value = findBestValueLogarithmic(numericShutterSpeedMap, time_s);
+                if (found) camera.setProperty(Camera.Property.ShutterSpeed, value);  // takes 2 ms
             } else if (camera instanceof NikonCamera) {
                 if (numericShutterSpeedMap.isEmpty()) {
                     value = findBestValueLogarithmic (nikonNumericShutterSpeedMap, time_s);
                 } else value = findBestValueLogarithmic(numericShutterSpeedMap, time_s);
+                if (found) camera.setProperty(Camera.Property.ShutterSpeed, value);  // takes 2 ms
+            } else if (camera instanceof SonyCamera) {
+                ((SonyCamera) camera).setShutterSpeed(time_s);
+
             }
 
-            if (found) camera.setProperty(Camera.Property.ShutterSpeed, value);  // takes 2 ms
+
 //            Log.d(TAG, "* current duration ms: " +(System.currentTimeMillis() -t0));  //
             if (AppConfig.LOG) {
                     Log.i(TAG, String.format("setShutterSpeed %.3f s, value: %1d, 0x%02X", time_s, value, value));
@@ -174,7 +181,7 @@ public class PtpSettings {
         } else if (AppConfig.LOG) Log.i (TAG, "PtpSettings.setShutterSpeed: Camera == null!");
 //        Log.d(TAG, "* executed in ms: " +(System.currentTimeMillis() -t0));  // duration ~ 4 ms!
         return value;
-    }
+    } //setShutterSpeed
 
 
     public static int setAperture (Camera camera, double apertureValue) {
@@ -184,16 +191,20 @@ public class PtpSettings {
                 if (numericApertureValueMap.isEmpty()) {
                     value = findBestValueLogarithmic (eosNumericApertureValueMap, apertureValue);
                 } else value = findBestValueLogarithmic(numericApertureValueMap, apertureValue);
+                camera.setProperty(Camera.Property.ApertureValue, value);
             } else if (camera instanceof NikonCamera) {
                 if (numericApertureValueMap.isEmpty()) {
                     value = (int) (Math.round(apertureValue * 100));
                 } else value = findBestValueLogarithmic(numericApertureValueMap, apertureValue);
+                camera.setProperty(Camera.Property.ApertureValue, value);
+            } else if (camera instanceof SonyCamera) {
+                value = (int) (Math.round(apertureValue * 100));
+                ((SonyCamera) camera).setAperture(apertureValue);
             }
-            camera.setProperty(Camera.Property.ApertureValue, value);
-            if (AppConfig.LOG) Log.i (TAG, String.format("setAperture %.1f, value: %1d, 0x%02X", apertureValue, value, value));
+            if (AppConfig.LOG) Log.i (TAG, String.format("PtpSettings.setAperture %.1f, value: %1d, 0x%02X", apertureValue, value, value));
         } else if (AppConfig.LOG) Log.i (TAG, "PtpSettings.setAperture: Camera == null!");
         return value;
-    }
+    } // setAperture
 
     // Sets ISO to 50, 100, 200... or nearest value
 
@@ -207,16 +218,20 @@ public class PtpSettings {
                         value = findBestValueLogarithmic(eosNumericIsoSpeedMap, isoValue);
                     } value = findBestValueLogarithmic(numericIsoSpeedMap, isoValue);
                 } else value = 0; // ISO auto
+                camera.setProperty(Camera.Property.IsoSpeed, value);
             } else if (camera instanceof NikonCamera) {
                 if (numericIsoSpeedMap.isEmpty()) {
                     value = (int) isoValue;
                 } else value = findBestValueLogarithmic(numericIsoSpeedMap, isoValue);
+                camera.setProperty(Camera.Property.IsoSpeed, value);
+            } else if (camera instanceof SonyCamera) {
+                ((SonyCamera) camera).setIsoSpeed(isoValue);
+                value = (int) isoValue;
             }
-            camera.setProperty(Camera.Property.IsoSpeed, value);
             if (AppConfig.LOG) Log.i (TAG, String.format("setISO %.1f, value: %1d, 0x%02X", isoValue, value, value));
         } else if (AppConfig.LOG) Log.i (TAG, "PtpSettings.setISO: Camera == null!");
         return value;
-    }
+    } // setIso
 
     // Set exposure compensation
     public static int setExposure (Camera camera, double exposureValue) {
@@ -226,11 +241,14 @@ public class PtpSettings {
         if (camera != null) {
             if (camera instanceof EosCamera) {
                 value = (int) (Math.round(exposureValue*8)) & 0xFF;
+                camera.setProperty(Camera.Property.ExposureCompensation, value);
             } else if (camera instanceof NikonCamera) {
                 value = (int) (Math.round(Math.round(exposureValue*3)*333.3333)) & 0xFFFF; //Does not work properly?
 //                value = (int) (Math.round(Math.round(exposureValue*2)*500.)) & 0xFFFF; // alternative in case of error
+                camera.setProperty(Camera.Property.ExposureCompensation, value);
+            } else if (camera instanceof SonyCamera) {
+                ((SonyCamera) camera).setExposureCompensation(exposureValue);
             }
-            camera.setProperty(Camera.Property.ExposureCompensation, value);
             if (AppConfig.LOG) Log.i (TAG, String.format("setISO %.1f, value: %1d, 0x%02X", exposureValue, value, value));
         } else if (AppConfig.LOG) Log.i (TAG, "PtpSettings.setExposure: Camera == null!");
         return value;
@@ -244,6 +262,8 @@ public class PtpSettings {
                 setCanonImageQuality((EosCamera) camera, quality);
             } else if (camera instanceof NikonCamera) {
                 setNikonImageQuality(camera, quality);
+            } else if (camera instanceof SonyCamera) {
+                ((SonyCamera) camera).sonySetImageQuality(quality);
             }
         }
     }

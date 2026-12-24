@@ -1,5 +1,5 @@
 /**
- * Copyright 2013 Nils Assbeck, Guersel Ayaz and Michael Zoech
+ * Copyright 2013 Nils Assbeck, Guersel Ayaz and Michael Zoech, 2026 Dr. W. Strickling
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
